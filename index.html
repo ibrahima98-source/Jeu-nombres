@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Jeu des Nombres</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #12121a;
+      --border: #1e1e2e;
+      --accent: #e8ff3c;
+      --accent2: #ff3c6e;
+      --text: #f0f0f8;
+      --muted: #555570;
+      --glow: rgba(232,255,60,0.18);
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Animated grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(232,255,60,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(232,255,60,0.04) 1px, transparent 1px);
+      background-size: 48px 48px;
+      animation: gridShift 20s linear infinite;
+      pointer-events: none;
+    }
+
+    @keyframes gridShift {
+      0% { transform: translate(0,0); }
+      100% { transform: translate(48px,48px); }
+    }
+
+    /* Corner decorations */
+    body::after {
+      content: '';
+      position: fixed;
+      top: 20px; left: 20px;
+      width: 60px; height: 60px;
+      border-top: 2px solid var(--accent);
+      border-left: 2px solid var(--accent);
+      opacity: 0.4;
+    }
+
+    .corner-br {
+      position: fixed;
+      bottom: 20px; right: 20px;
+      width: 60px; height: 60px;
+      border-bottom: 2px solid var(--accent);
+      border-right: 2px solid var(--accent);
+      opacity: 0.4;
+    }
+
+    /* ─── SCREENS ─── */
+    .screen {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+      position: relative;
+      z-index: 1;
+      animation: fadeIn 0.4s ease;
+    }
+    .screen.active { display: flex; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ─── WELCOME SCREEN ─── */
+    .welcome-tag {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 4px;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 24px;
+    }
+
+    .welcome-title {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(72px, 12vw, 130px);
+      line-height: 0.9;
+      letter-spacing: -2px;
+      text-align: center;
+      margin-bottom: 16px;
+    }
+
+    .welcome-title span {
+      display: block;
+      -webkit-text-stroke: 1px var(--accent);
+      color: transparent;
+    }
+
+    .welcome-title em {
+      display: block;
+      color: var(--accent);
+      font-style: normal;
+    }
+
+    .welcome-sub {
+      font-size: 13px;
+      color: var(--muted);
+      letter-spacing: 2px;
+      margin-bottom: 56px;
+    }
+
+    .btn-start {
+      position: relative;
+      background: var(--accent);
+      color: #0a0a0f;
+      border: none;
+      font-family: 'DM Mono', monospace;
+      font-size: 15px;
+      font-weight: 500;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      padding: 18px 52px;
+      cursor: pointer;
+      clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+      transition: transform 0.15s, box-shadow 0.15s;
+      box-shadow: 0 0 40px var(--glow);
+    }
+
+    .btn-start:hover {
+      transform: scale(1.04);
+      box-shadow: 0 0 60px var(--glow);
+    }
+
+    .btn-start:active { transform: scale(0.97); }
+
+    /* ─── GAME SCREEN ─── */
+    .game-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+      width: min(480px, 95vw);
+    }
+
+    /* HUD bar */
+    .hud {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding: 0 4px;
+    }
+
+    .hud-block { display: flex; flex-direction: column; gap: 2px; }
+    .hud-block.right { align-items: flex-end; }
+
+    .hud-label {
+      font-size: 10px;
+      letter-spacing: 3px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .hud-value {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 44px;
+      line-height: 1;
+      color: var(--text);
+      transition: color 0.2s;
+    }
+
+    #timer-display { color: var(--accent); }
+    #timer-display.urgent { color: var(--accent2); animation: pulse 0.5s ease infinite alternate; }
+
+    @keyframes pulse {
+      from { opacity: 1; }
+      to   { opacity: 0.5; }
+    }
+
+    /* Number display */
+    .number-display {
+      width: 100%;
+      height: 140px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .number-display::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(232,255,60,0.06) 0%, transparent 60%);
+    }
+
+    .number-display::after {
+      content: '';
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 2px;
+      background: var(--accent);
+      animation: scanline 2s linear infinite;
+    }
+
+    @keyframes scanline {
+      0% { transform: scaleX(0); transform-origin: left; }
+      50% { transform: scaleX(1); transform-origin: left; }
+      50.01% { transform: scaleX(1); transform-origin: right; }
+      100% { transform: scaleX(0); transform-origin: right; }
+    }
+
+    #current-number {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 96px;
+      line-height: 1;
+      color: var(--accent);
+      text-shadow: 0 0 40px var(--glow), 0 0 80px rgba(232,255,60,0.1);
+      position: relative;
+      z-index: 1;
+      transition: opacity 0.1s;
+    }
+
+    #current-number.flash { opacity: 0; }
+
+    /* Keypad */
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      width: 100%;
+    }
+
+    .key {
+      aspect-ratio: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 26px;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.15s, transform 0.1s;
+      clip-path: polygon(4px 0%, 100% 0%, calc(100% - 4px) 100%, 0% 100%);
+    }
+
+    .key::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--accent);
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+
+    .key:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .key:hover::before { opacity: 0.08; }
+    .key:active { transform: translateY(0) scale(0.95); }
+
+    .key.correct {
+      border-color: var(--accent);
+      background: rgba(232,255,60,0.15);
+      animation: correct-flash 0.3s ease;
+    }
+
+    .key.wrong {
+      border-color: var(--accent2);
+      background: rgba(255,60,110,0.12);
+      animation: wrong-flash 0.3s ease;
+    }
+
+    @keyframes correct-flash {
+      0% { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes wrong-flash {
+      0%, 50%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      75% { transform: translateX(4px); }
+    }
+
+    /* Score feedback */
+    .feedback {
+      height: 20px;
+      font-size: 12px;
+      letter-spacing: 2px;
+      color: var(--accent);
+      text-align: center;
+      transition: opacity 0.3s;
+    }
+
+    /* ─── END SCREEN ─── */
+    .end-wrapper { text-align: center; }
+
+    .end-label {
+      font-size: 11px;
+      letter-spacing: 5px;
+      color: var(--accent2);
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+
+    .end-title {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(64px, 15vw, 120px);
+      line-height: 0.9;
+      margin-bottom: 32px;
+    }
+
+    .end-score-block {
+      border: 1px solid var(--border);
+      padding: 28px 56px;
+      margin-bottom: 40px;
+      position: relative;
+    }
+
+    .end-score-block::before {
+      content: '';
+      position: absolute;
+      top: -1px; left: 20%; right: 20%;
+      height: 2px;
+      background: var(--accent);
+    }
+
+    .end-score-label {
+      font-size: 10px;
+      letter-spacing: 4px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .end-score-value {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 72px;
+      color: var(--accent);
+      line-height: 1;
+      text-shadow: 0 0 30px var(--glow);
+    }
+
+    .btn-restart {
+      background: transparent;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      padding: 14px 40px;
+      cursor: pointer;
+      clip-path: polygon(6px 0%, 100% 0%, calc(100% - 6px) 100%, 0% 100%);
+      transition: background 0.2s, color 0.2s;
+    }
+
+    .btn-restart:hover {
+      background: var(--accent);
+      color: var(--bg);
+    }
+  </style>
+</head>
+<body>
+
+<div class="corner-br"></div>
+
+<!-- WELCOME -->
+<section class="screen active" id="screen-welcome">
+  <p class="welcome-tag">// Jeu JavaScript</p>
+  <h1 class="welcome-title">
+    <span>Jeu</span>
+    <em>des</em>
+    <span>Nombres</span>
+  </h1>
+  <p class="welcome-sub">Rapidité · Précision · 60 secondes</p>
+  <button class="btn-start" id="btn-launch">Lancer le jeu</button>
+</section>
+
+<!-- GAME -->
+<section class="screen" id="screen-game">
+  <div class="game-wrapper">
+    <div class="hud">
+      <div class="hud-block">
+        <span class="hud-label">Temps</span>
+        <span class="hud-value" id="timer-display">60</span>
+      </div>
+      <div class="hud-block right">
+        <span class="hud-label">Score</span>
+        <span class="hud-value" id="score-display">0</span>
+      </div>
+    </div>
+
+    <div class="number-display">
+      <span id="current-number">—</span>
+    </div>
+
+    <div class="feedback" id="feedback"></div>
+
+    <div class="keypad" id="keypad"></div>
+  </div>
+</section>
+
+<!-- END -->
+<section class="screen" id="screen-end">
+  <div class="end-wrapper">
+    <p class="end-label">// Partie terminée</p>
+    <h2 class="end-title">Fin<br>du jeu</h2>
+    <div class="end-score-block">
+      <p class="end-score-label">Score final</p>
+      <p class="end-score-value" id="final-score">0</p>
+    </div>
+    <button class="btn-restart" id="btn-restart">Rejouer</button>
+  </div>
+</section>
+
+<script>
+  // ─── STATE ───────────────────────────────────────────
+  let score = 0;
+  let timeLeft = 60;
+  let currentNumber = null;
+  let intervalNumber = null;
+  let intervalTimer = null;
+
+  // ─── ELEMENTS ────────────────────────────────────────
+  const screens = {
+    welcome: document.getElementById('screen-welcome'),
+    game:    document.getElementById('screen-game'),
+    end:     document.getElementById('screen-end'),
+  };
+
+  const timerEl   = document.getElementById('timer-display');
+  const scoreEl   = document.getElementById('score-display');
+  const numEl     = document.getElementById('current-number');
+  const feedbackEl = document.getElementById('feedback');
+  const finalEl   = document.getElementById('final-score');
+  const keypad    = document.getElementById('keypad');
+
+  // ─── SCREEN MANAGEMENT ───────────────────────────────
+  function showScreen(name) {
+    Object.values(screens).forEach(s => s.classList.remove('active'));
+    screens[name].classList.add('active');
+  }
+
+  // ─── KEYPAD BUILD ────────────────────────────────────
+  function buildKeypad() {
+    keypad.innerHTML = '';
+    for (let i = 1; i <= 10; i++) {
+      const btn = document.createElement('button');
+      btn.className = 'key';
+      btn.textContent = i;
+      btn.dataset.value = i;
+      btn.addEventListener('click', () => handleGuess(i, btn));
+      keypad.appendChild(btn);
+    }
+  }
+
+  // ─── RANDOM NUMBER ───────────────────────────────────
+  function newNumber() {
+    numEl.classList.add('flash');
+    setTimeout(() => {
+      currentNumber = Math.floor(Math.random() * 10) + 1;
+      numEl.textContent = currentNumber;
+      numEl.classList.remove('flash');
+    }, 80);
+  }
+
+  // ─── GUESS HANDLER ───────────────────────────────────
+  let feedbackTimeout = null;
+
+  function handleGuess(value, btn) {
+    if (currentNumber === null) return;
+
+    const isCorrect = value === currentNumber;
+
+    // Remove previous states
+    document.querySelectorAll('.key').forEach(k => k.classList.remove('correct', 'wrong'));
+
+    if (isCorrect) {
+      score++;
+      scoreEl.textContent = score;
+      btn.classList.add('correct');
+      showFeedback('+1 ✓', '#e8ff3c');
+    } else {
+      btn.classList.add('wrong');
+      showFeedback('Raté !', '#ff3c6e');
+    }
+  }
+
+  function showFeedback(msg, color) {
+    clearTimeout(feedbackTimeout);
+    feedbackEl.textContent = msg;
+    feedbackEl.style.color = color;
+    feedbackEl.style.opacity = '1';
+    feedbackTimeout = setTimeout(() => {
+      feedbackEl.style.opacity = '0';
+    }, 400);
+  }
+
+  // ─── TIMER ───────────────────────────────────────────
+  function startTimer() {
+    timerEl.textContent = timeLeft;
+    intervalTimer = setInterval(() => {
+      timeLeft--;
+      timerEl.textContent = timeLeft;
+      if (timeLeft <= 10) timerEl.classList.add('urgent');
+      if (timeLeft <= 0) endGame();
+    }, 1000);
+  }
+
+  // ─── GAME FLOW ───────────────────────────────────────
+  function startGame() {
+    score = 0;
+    timeLeft = 60;
+    currentNumber = null;
+
+    scoreEl.textContent = '0';
+    timerEl.textContent = '60';
+    timerEl.classList.remove('urgent');
+    feedbackEl.textContent = '';
+    feedbackEl.style.opacity = '0';
+    numEl.textContent = '—';
+
+    buildKeypad();
+    showScreen('game');
+
+    // Brief delay before starting
+    setTimeout(() => {
+      newNumber();
+      intervalNumber = setInterval(newNumber, 500);
+      startTimer();
+    }, 600);
+  }
+
+  function endGame() {
+    clearInterval(intervalNumber);
+    clearInterval(intervalTimer);
+    currentNumber = null;
+    finalEl.textContent = score;
+    setTimeout(() => showScreen('end'), 300);
+  }
+
+  // ─── EVENTS ──────────────────────────────────────────
+  document.getElementById('btn-launch').addEventListener('click', startGame);
+  document.getElementById('btn-restart').addEventListener('click', startGame);
+</script>
+</body>
+</html>
